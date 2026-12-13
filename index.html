@@ -145,6 +145,8 @@ h2{font-size:15px;font-weight:660;letter-spacing:-.01em;margin:24px 0 9px}
 .pcell img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
 .pcell .tiny{text-align:center;margin-top:3px}
 .pcell button{width:100%;background:none;border:0;color:var(--coral);font-size:11px;padding:2px}
+.issue{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding:9px 0}
+.issue input{width:100%}
 .weekstrip select.wkpast{flex:0 0 auto;height:42px;min-width:46px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:12px;font-weight:620;padding:0 8px;font-family:inherit}
 .weekstrip select.wkpast.on{border-color:var(--acc);background:rgba(255,46,126,.14);color:var(--acc)}
 
@@ -511,6 +513,24 @@ function versionFor(w){
   return v;
 }
 function daysFor(w){return versionFor(w).days}
+function planDiff(w){
+  const now=versionFor(w),prev=versionFor(w-1);
+  const ids=d=>d&&d.blocks?d.blocks.flatMap(b=>b.ex.map(e=>e[0])):[];
+  const nm=x=>LIB[x]?LIB[x].n:x;
+  const lines=[];
+  now.days.forEach(d=>{
+    const p=(prev.days||[]).find(x=>x.k===d.k);
+    const a=ids(d),b=p?ids(p):[];
+    const add=a.filter(x=>!b.includes(x)),rem=b.filter(x=>!a.includes(x));
+    if(add.length||rem.length){
+      const parts=[];
+      if(rem.length)parts.push("removed: "+rem.map(nm).join(", "));
+      if(add.length)parts.push("added: "+add.map(nm).join(", "));
+      lines.push(`Day ${d.k} — ${parts.join("; ")}`);
+    }
+  });
+  return lines;
+}
 let DAYKEYS=["A","B","C","D","E"];
 function refreshDayKeys(){
   const ks=new Set();PROGRAM.versions.forEach(v=>v.days.forEach(d=>ks.add(d.k)));
@@ -1098,7 +1118,8 @@ function renderTrain(){
   v.appendChild(h);
   const ver=versionFor(w);
   if(vFrom(ver)===w&&w>1&&PROGRAM.versions[0]!==ver){
-    v.appendChild(el("div","planchange",`<b>Plan updated from week ${w}</b>${ver.note?"<br>"+esc(ver.note):""}`));
+    const pd=w>1?planDiff(w):[];
+    v.appendChild(el("div","planchange",`<b>Plan updated from week ${w}</b>${ver.note?"<br>"+esc(ver.note):""}${pd.length?"<br>"+pd.map(esc).join("<br>"):""}`));
   }
 
   if(S.ramp&&(w===S.ramp||w===S.ramp+1))v.appendChild(el("div","planchange",`<b>Return week</b><br>Targets are ${Math.round(RAMP_FACTOR*100)}% of your pre-break loads.`));
@@ -1432,7 +1453,25 @@ function renderDash(){
     S.scale.push({d:sd.value,wt:isNaN(wt2)?null:wt2,bf:isNaN(bf2)?null:bf2,mm:isNaN(mm2)?null:mm2});
     S.scale.sort((a,b)=>a.d.localeCompare(b.d));save();renderDash();toast("Reading saved");
   };
-  sc2.append(sg,sg2,sadd);
+  const shot=el("input");shot.type="file";shot.accept="image/*";
+  shot.onchange=async()=>{
+    const f=shot.files&&shot.files[0];if(!f)return;
+    toast("Reading screenshot…");
+    try{
+      await loadOCR();
+      const r=await window.Tesseract.recognize(f,"eng");
+      const p=parseScale(r.data.text);
+      if(p.d)sd.value=p.d;
+      if(p.wt!=null)sw.value=p.wt;
+      if(p.bf!=null)sb2.value=p.bf;
+      if(p.mm!=null)sm.value=p.mm;
+      const got=[p.wt,p.bf,p.mm].filter(x=>x!=null).length;
+      toast(got?"Check the numbers, then save":"Couldn't read the numbers. Type them in.");
+    }catch(e){toast("Couldn't read that screenshot. Type the numbers in.")}
+    shot.value="";
+  };
+  const shrow=el("div","field");shrow.innerHTML="<label>Read numbers from a scale screenshot</label>";shrow.appendChild(shot);
+  sc2.append(shrow,sg,sg2,sadd);
   if((S.scale||[]).length){
     const t2=el("table","mtable");
     t2.innerHTML="<tr><th>Date</th><th>Weight</th><th>Body fat</th><th>Muscle</th><th></th></tr>"+
@@ -1476,6 +1515,82 @@ function compareLine(cur,prev,u,cw,bw){
   return `  vs wk ${cw}: ${top} (was ${setStr(p,u)}), ${repTxt}`;
 }
 function measFor(w){return S.meas.find(x=>x.w===w)}
+function scanLog(){
+  const out=[],ids=Object.keys(S.log).map(key=>{const m=key.match(/^w(\d+)([A-Z])$/);return m?{key,w:+m[1],k:m[2],s:S.log[key]}:null}).filter(Boolean).sort((a,b)=>a.w-b.w);
+  const all={};
+  ids.forEach(x=>{for(const id in (x.s.sets||{}))(x.s.sets[id]||[]).forEach(z=>{if(z&&z.w>0&&z.r>0)(all[id]=all[id]||[]).push(z.w)})});
+  const med=id=>{const a=(all[id]||[]).slice().sort((p,q)=>p-q);return a.length?a[Math.floor(a.length/2)]:0};
+  const top={};
+  ids.forEach(x=>{
+    const logged=Object.keys(x.s.sets||{}).some(id=>(x.s.sets[id]||[]).some(z=>z&&z.r>0));
+    if(x.s.done&&!logged&&!(x.s.cardio&&x.s.cardio.min))out.push({kind:"empty",key:x.key,text:`Week ${x.w} ${x.k} is marked done but has no sets logged.`});
+    for(const id in (x.s.sets||{})){
+      (x.s.sets[id]||[]).forEach((z,i)=>{
+        if(!z||!(z.w>0))return;
+        const m=med(id);
+        if(z.w>250||(m>0&&z.w>3*m&&z.w>40)){
+          const u=unitOf(id);
+          out.push({kind:"weight",key:x.key,id,idx:i,text:`Week ${x.w} ${x.k}, ${exName(id)}, set ${i+1}: ${fmtW(z.w,u)} ${u} looks too high.`});
+        }
+        if(z.r>0){const t=top[x.w]=top[x.w]||{};if(!t[id]||z.w>t[id].v)t[id]={v:z.w,key:x.key,idx:i,id}}
+      });
+    }
+  });
+  const rampWk=w=>S.ramp&&(w===S.ramp||w===S.ramp+1);
+  Object.keys(top).map(Number).forEach(w=>{
+    const prev=top[w-1];if(!prev||rampWk(w))return;
+    for(const id in top[w]){
+      const a=top[w][id],b=prev[id];
+      if(b&&b.v>0&&a.v>0&&a.v<0.6*b.v){
+        const u=unitOf(id);
+        out.push({kind:"drop",text:`Week ${w}, ${exName(id)}: top set ${fmtW(a.v,u)} ${u}, down from ${fmtW(b.v,u)} ${u} the week before. Check the weight was entered in the right unit.`});
+      }
+    }
+  });
+  return out;
+}
+function issueRow(x,scan){
+  const row=el("div","issue");
+  row.innerHTML=`<div class="tiny">${esc(x.text)}</div>`;
+  if(x.kind==="weight"){
+    const u=unitOf(x.id);const inp=el("input");inp.type="number";inp.inputMode="decimal";inp.step="0.5";
+    inp.value=fmtW(S.log[x.key].sets[x.id][x.idx].w,u);
+    const b=el("button","btn ghost","Save");
+    b.onclick=()=>{const v=parseFloat(inp.value);if(isNaN(v))return toast("Enter a number");S.log[x.key].sets[x.id][x.idx].w=toKg(v,u);save();toast("Saved");scan.click()};
+    row.append(inp,b);
+  }else if(x.kind==="empty"){
+    const b=el("button","btn ghost","Unmark done");
+    b.onclick=()=>{S.log[x.key].done=false;save();toast("Unmarked");scan.click()};
+    row.appendChild(b);
+  }
+  return row;
+}
+function loadOCR(){
+  if(window.Tesseract)return Promise.resolve();
+  return new Promise((res,rej)=>{
+    const sc=document.createElement("script");
+    sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    sc.onload=res;sc.onerror=()=>rej(new Error("ocr"));document.head.appendChild(sc);
+  });
+}
+function parseScale(t){
+  const o={d:null,wt:null,bf:null,mm:null};
+  const dm=t.match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](20\d{2})/);
+  if(dm){
+    const a=+dm[1],b=+dm[2];
+    const mo=a>12?b:a,dd=a>12?a:b;
+    if(mo>=1&&mo<=12&&dd>=1&&dd<=31)o.d=`${dm[3]}-${String(mo).padStart(2,"0")}-${String(dd).padStart(2,"0")}`;
+  }
+  const kgs=[...t.matchAll(/(\d{2,3}(?:\.\d{1,2})?)\s*k[gq]/gi)].map(m=>parseFloat(m[1]));
+  const wt=kgs.find(x=>x>=30&&x<=250);
+  if(wt!=null)o.wt=wt;
+  const bm=t.match(/(\d{1,2}(?:\.\d)?)\s*%/);
+  if(bm&&+bm[1]>=3&&+bm[1]<=60)o.bf=parseFloat(bm[1]);
+  const mlab=t.match(/muscle[^\d]{0,30}(\d{1,3}(?:\.\d)?)/i);
+  if(mlab)o.mm=parseFloat(mlab[1]);
+  else{const rest=kgs.filter(x=>x!==o.wt);if(rest.length)o.mm=rest[0]}
+  return o;
+}
 function shrinkPhoto(f){
   return new Promise((res,rej)=>{
     const img=new Image();const u=URL.createObjectURL(f);
@@ -1767,6 +1882,18 @@ function renderSet(){
     f.appendChild(i);ntg.appendChild(f);
   });
   v.appendChild(nc);
+  v.appendChild(el("h2",null,"Check your data"));
+  const dc=el("div","card pad");
+  dc.innerHTML=`<div class="tiny muted">Looks for weights that look wrong, sessions marked done with nothing in them, and big drops from the week before. Nothing changes until you save or unmark.</div>`;
+  const scan=el("button","btn ghost","Scan my log");scan.style.marginTop="10px";
+  const res=el("div");
+  scan.onclick=()=>{
+    res.innerHTML="";const iss=scanLog();
+    if(!iss.length){res.innerHTML='<div class="tiny" style="margin-top:10px">No problems found.</div>';return}
+    iss.forEach(x=>res.appendChild(issueRow(x,scan)));
+  };
+  dc.append(scan,res);
+  v.appendChild(dc);
   v.appendChild(el("h2",null,"Your data"));
   const d=el("div","card pad");
   const ex=el("button","btn ghost","Download a backup file");
