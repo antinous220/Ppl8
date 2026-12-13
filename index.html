@@ -139,6 +139,8 @@ h2{font-size:15px;font-weight:660;letter-spacing:-.01em;margin:24px 0 9px}
 .weekstrip button[aria-pressed="true"]{border-color:var(--acc);background:rgba(255,46,126,.14)}
 .weekstrip button[aria-pressed="true"] b{color:var(--acc)}
 .weekstrip button.past{opacity:.72}
+.weekstrip select.wkpast{flex:0 0 auto;height:42px;min-width:46px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:12px;font-weight:620;padding:0 8px;font-family:inherit}
+.weekstrip select.wkpast.on{border-color:var(--acc);background:rgba(255,46,126,.14);color:var(--acc)}
 
 /* ---------- day picker ---------- */
 .days{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:14px}
@@ -1041,8 +1043,20 @@ function renderTrain(){
 
   // week strip
   const strip=el("div","weekstrip");
-  for(let i=1;i<=wkMax();i++){
-    const b=el("button",i<weekNow()?"past":"",`<b>${i}</b>wk`);
+  const cur=weekNow(),last=Math.max(wkMax(),cur);
+  // older weeks (before current week -1) sit in one dropdown
+  if(cur-2>=1){
+    const sel=document.createElement("select");
+    sel.className="wkpast"+(w<=cur-2?" on":"");
+    const ph=document.createElement("option");ph.value="";ph.textContent="Past weeks ▾";sel.appendChild(ph);
+    for(let i=1;i<=cur-2;i++){const o=document.createElement("option");o.value=i;o.textContent="Week "+i;if(i===w)o.selected=true;sel.appendChild(o)}
+    if(w>cur-2)ph.selected=true;
+    sel.onchange=()=>{if(sel.value){UI.week=parseInt(sel.value,10);renderTrain()}};
+    strip.appendChild(sel);
+  }
+  // current week -1, current week, and any later logged week
+  for(let i=Math.max(1,cur-1);i<=last;i++){
+    const b=el("button",i<cur?"past":"",`<b>${i}</b>wk`);
     b.setAttribute("aria-pressed",i===w);
     b.onclick=()=>{UI.week=i;renderTrain()};
     strip.appendChild(b);
