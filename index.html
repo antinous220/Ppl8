@@ -1237,10 +1237,11 @@ function analyse(){
 function sparkline(A){
   const W=320,H=104,pl=26,pr=8,pt=10,pb=18,P=S.profile;
   const ys=[P.startBF,A.target8,...A.series.map(p=>p.y)];
+  const HZ=Math.max(8,weekNow(),...A.series.map(p=>p.w));
   if(A.proj)ys.push(A.proj);
   let lo=Math.floor(Math.min(...ys)-1),hi=Math.ceil(Math.max(...ys)+1);
   if(hi-lo<4)hi=lo+4;
-  const X=w=>pl+(W-pl-pr)*(w/8), Y=v=>pt+(H-pt-pb)*(1-(v-lo)/(hi-lo));
+  const X=w=>pl+(W-pl-pr)*(w/HZ), Y=v=>pt+(H-pt-pb)*(1-(v-lo)/(hi-lo));
   let g=`<line x1="${pl}" y1="${Y(lo)}" x2="${W-pr}" y2="${Y(lo)}" stroke="var(--line)"/>`;
   [lo,hi].forEach(v=>{g+=`<text x="2" y="${Y(v)+4}" fill="#9C92D6" font-size="9">${v}%</text>`});
   g+=`<line x1="${X(0)}" y1="${Y(P.startBF)}" x2="${X(8)}" y2="${Y(A.target8)}" stroke="#2EE6FF" stroke-width="1.5" stroke-dasharray="4 3"/>`;
@@ -1252,7 +1253,7 @@ function sparkline(A){
         <circle cx="${X(8)}" cy="${Y(A.proj)}" r="3" fill="none" stroke="#FF2E7E" stroke-width="1.4"/>`;
   }
   pts.forEach(p=>{g+=`<circle cx="${X(p.w)}" cy="${Y(p.y)}" r="3" fill="#FF2E7E"/>`});
-  for(let i=0;i<=8;i+=2)g+=`<text x="${X(i)}" y="${H-4}" fill="#9C92D6" font-size="9" text-anchor="middle">${i||"start"}</text>`;
+  for(let i=0;i<=HZ;i+=(HZ>12?4:2))g+=`<text x="${X(i)}" y="${H-4}" fill="#9C92D6" font-size="9" text-anchor="middle">${i||"start"}</text>`;
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`;
 }
 
@@ -1318,8 +1319,8 @@ function renderDash(){
   const ci=el("div","card pad");
   const g3=el("div","grid3");
   const fw=el("div","field");fw.innerHTML=`<label>Week</label>`;
-  const ws=el("select");for(let i=1;i<=8;i++){const o=el("option",null,String(i));o.value=i;ws.appendChild(o)}
-  ws.value=Math.min(8,weekNow());fw.appendChild(ws);
+  const ws=el("select");const lastW=Math.max(weekNow(),1,...S.meas.map(m=>m.w));for(let i=1;i<=lastW;i++){const o=el("option",null,String(i));o.value=i;ws.appendChild(o)}
+  ws.value=weekNow();fw.appendChild(ws);
   const fwt=el("div","field");fwt.innerHTML=`<label>Weight (${P.unit})</label>`;
   const wi=el("input");wi.type="number";wi.inputMode="decimal";wi.step="0.1";wi.placeholder="—";fwt.appendChild(wi);
   const fbf=el("div","field");fbf.innerHTML=`<label>Body fat %</label>`;
