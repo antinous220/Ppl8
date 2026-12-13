@@ -139,6 +139,12 @@ h2{font-size:15px;font-weight:660;letter-spacing:-.01em;margin:24px 0 9px}
 .weekstrip button[aria-pressed="true"]{border-color:var(--acc);background:rgba(255,46,126,.14)}
 .weekstrip button[aria-pressed="true"] b{color:var(--acc)}
 .weekstrip button.past{opacity:.72}
+.sumcard{margin:0 0 12px}
+.sumrow{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0;font-weight:620}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.pcell img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+.pcell .tiny{text-align:center;margin-top:3px}
+.pcell button{width:100%;background:none;border:0;color:var(--coral);font-size:11px;padding:2px}
 .weekstrip select.wkpast{flex:0 0 auto;height:42px;min-width:46px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:12px;font-weight:620;padding:0 8px;font-family:inherit}
 .weekstrip select.wkpast.on{border-color:var(--acc);background:rgba(255,46,126,.14);color:var(--acc)}
 
@@ -584,7 +590,7 @@ const Store={
 };
 const blank=()=>({v:1,start:isoMonday(new Date()),schedule:5,
   profile:{startWeight:82.5,unit:"kg",startBF:24,drop:3},
-  units:{},swaps:{},log:{},meas:[],wnotes:{},sent:{},scale:[]});
+  units:{},swaps:{},log:{},meas:[],wnotes:{},sent:{},scale:[],photos:{}});
 let S=blank(),saveT=null,booted=false;
 function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{await Store.set(JSON.stringify(S))},350)}
 async function saveNow(){clearTimeout(saveT);return Store.set(JSON.stringify(S))}
@@ -627,6 +633,7 @@ function drawTimer(){
   go.classList.toggle("running",T.run);
 }
 function timerStart(){
+  if("Notification" in window&&Notification.permission==="default"){try{Notification.requestPermission().catch(()=>{})}catch(e){}}
   if(T.left<=0)T.left=T.dur;
   T.run=true;T.end=Date.now()+T.left*1000;
   clearInterval(T.tick);
@@ -639,7 +646,15 @@ function timerStart(){
 }
 function timerPause(){T.run=false;clearInterval(T.tick);drawTimer()}
 function timerReset(d){if(d)T.dur=d;T.left=T.dur;T.run=false;clearInterval(T.tick);drawTimer()}
+function notifyDone(){
+  try{
+    if(!("Notification" in window)||Notification.permission!=="granted"||!document.hidden)return;
+    if(navigator.serviceWorker){navigator.serviceWorker.ready.then(r=>r.showNotification("Rest over",{body:"Start your next set.",tag:"ppl8-rest",renotify:true,vibrate:[120,70,120]})).catch(()=>{})}
+    else new Notification("Rest over",{body:"Start your next set."});
+  }catch(e){}
+}
 function fireDone(){
+  notifyDone();
   try{navigator.vibrate&&navigator.vibrate([120,70,120])}catch(e){}
   try{
     const a=new (window.AudioContext||window.webkitAudioContext)();
@@ -862,16 +877,18 @@ function buildSetRows(wrap,w,k,id,rounds){
   if(!s.sets[id])s.sets[id]=[];
   while(s.sets[id].length<rounds)s.sets[id].push({w:null,r:null,e:null});
   const u=unitOf(id);
+  const prevS=w>1?setsOf(w-1,k,id):[];
   const head=el("div","sethead");
   head.innerHTML=`<span>#</span><span>Weight (${u})</span><span>Reps</span><span>RER</span>`;
   wrap.appendChild(head);
   for(let i=0;i<rounds;i++){
     const d=s.sets[id][i];
+    const pv=prevS[i]||null;
     const row=el("div","setrow");
     row.innerHTML=`<button class="setno copyrow" title="Copy this row into the next set">${i+1} ↓</button>`;
-    const wi=el("input");wi.type="number";wi.inputMode="decimal";wi.step="0.5";wi.placeholder=LIB[id].bw?"BW":"—";
+    const wi=el("input");wi.type="number";wi.inputMode="decimal";wi.step="0.5";wi.placeholder=pv&&pv.w>0?r1(fromKg(pv.w,u)):(LIB[id].bw?"BW":"—");
     wi.value=d.w!=null?r1(fromKg(d.w,u)):"";
-    const ri=el("input");ri.type="number";ri.inputMode="numeric";ri.placeholder="—";
+    const ri=el("input");ri.type="number";ri.inputMode="numeric";ri.placeholder=pv&&pv.r>0?String(pv.r):"—";
     ri.value=d.r!=null?d.r:"";
     const ei=el("select");
     ei.innerHTML=`<option value="">—</option>`+[0,1,2,3,4,5].map(n=>`<option value="${n}">${n===5?"5+":n}</option>`).join("");
@@ -1120,6 +1137,15 @@ function renderTrain(){
       <div class="tips"><ul>${st.map(([n,c])=>`<li><b>${esc(n)}</b> — ${esc(c)}</li>`).join("")}</ul></div>`;
     v.appendChild(sc);
   }
+  if(s.done){
+    const tot=x=>{let n=0,r=0,t=0;for(const id in (x.sets||{}))x.sets[id].forEach(z=>{if(z&&z.r>0){n++;r+=z.r;t+=(z.w>0?z.w:0)*z.r}});return{n,r,t}};
+    const c=tot(s),p=w>1?tot(S.log[sessKey(w-1,k)]||{sets:{}}):null;
+    const pct=p&&p.t>0&&c.t>0?Math.round((c.t/p.t-1)*100):null;
+    const sum=el("div","card pad sumcard");
+    const cmp=!p||!p.n?"No earlier session for this day to compare":pct==null?"":`${pct>=0?"+":"−"}${Math.abs(pct)}% volume vs week ${w-1} ${k}`;
+    sum.innerHTML=`<b>Session summary</b><div class="sumrow"><span>${c.n} sets</span><span>${c.r} reps</span><span>${r1(c.t/1000)} t volume</span></div><div class="tiny muted">${esc(cmp)}</div>`;
+    v.appendChild(sum);
+  }
   const fin=el("button",s.done?"done":"",s.done?"Session logged ✓ — tap to undo":"Log this session");
   fin.onclick=()=>{
     s.done=!s.done;
@@ -1232,6 +1258,9 @@ function analyse(){
 
   // ---- flags ----
   const F=out.flags;
+  {const ds=Object.values(S.log).filter(x=>x&&x.done&&x.date).map(x=>x.date).sort();
+   if(ds.length){const days=Math.floor((Date.now()-new Date(ds[ds.length-1]+"T00:00:00").getTime())/864e5);
+    if(days>=7)F.push(["warn",`No training logged for ${days} days`,"Missed weeks stay empty and the programme keeps moving on the calendar. If you're coming back from a break, use the return ramp in Setup so the first loads start lower."]);}}
   if(!S.meas.length)F.push(["info","Log your first check-in","The dashboard needs a body-fat and weight entry to project anything. Add week 1 below."]);
   if(out.status==="behind")F.push(["bad","Behind the body-fat curve",`You're ${out.gap.toFixed(1)} points above where week ${out.current.w} should sit. Hold the deficit steady and add one cardio session rather than cutting food harder.`]);
   else if(out.status==="slightly")F.push(["warn","Slightly behind pace",`About ${out.gap.toFixed(1)} points off the week ${out.current.w} marker. Within noise for a visual estimate — recheck next week before changing anything.`]);
@@ -1359,6 +1388,33 @@ function renderDash(){
     ci.appendChild(t);
   }
   v.appendChild(ci);
+  v.appendChild(el("h2",null,"Progress photos"));
+  const pc=el("div","card pad");
+  S.photos=S.photos||{};
+  const pw=el("select");
+  const pLast=Math.max(weekNow(),1,...S.meas.map(m=>m.w),...Object.keys(S.photos).map(Number));
+  for(let i=1;i<=pLast;i++){const o=el("option",null,"Week "+i);o.value=i;pw.appendChild(o)}
+  pw.value=weekNow();
+  const pf=el("input");pf.type="file";pf.accept="image/*";
+  pf.onchange=async()=>{
+    const f=pf.files&&pf.files[0];if(!f)return;
+    try{const url=await shrinkPhoto(f);S.photos[parseInt(pw.value,10)]=url;save();renderDash();toast("Photo saved for week "+pw.value)}
+    catch(e){toast("Couldn't read that photo")}
+  };
+  const prow=el("div","grid2");prow.append(pw,pf);
+  pc.appendChild(prow);
+  const pkeys=Object.keys(S.photos).map(Number).sort((a,b)=>a-b);
+  if(pkeys.length){
+    const gal=el("div","photos");
+    pkeys.forEach(wk=>{
+      const cell=el("div","pcell");const m=measFor(wk);
+      cell.innerHTML=`<img alt="Week ${wk}" src="${S.photos[wk]}"><div class="tiny">Wk ${wk}${m&&m.bf!=null?" · "+r1(m.bf)+"%":""}</div><button data-pdel="${wk}">Remove</button>`;
+      gal.appendChild(cell);
+    });
+    gal.onclick=e=>{const d=e.target.dataset.pdel;if(d){delete S.photos[d];save();renderDash()}};
+    pc.appendChild(gal);
+  }else pc.appendChild(el("div","tiny muted","Take one each week in the same spot and light, so you can compare them side by side."));
+  v.appendChild(pc);
   v.appendChild(el("h2",null,"Scale readings"));
   const sc2=el("div","card pad");
   const sd=el("input");sd.type="date";sd.value=new Date().toISOString().slice(0,10);
@@ -1420,6 +1476,19 @@ function compareLine(cur,prev,u,cw,bw){
   return `  vs wk ${cw}: ${top} (was ${setStr(p,u)}), ${repTxt}`;
 }
 function measFor(w){return S.meas.find(x=>x.w===w)}
+function shrinkPhoto(f){
+  return new Promise((res,rej)=>{
+    const img=new Image();const u=URL.createObjectURL(f);
+    img.onload=()=>{
+      const k=Math.min(1,480/Math.max(img.width,img.height));
+      const c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",0.7));
+    };
+    img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("image"))};
+    img.src=u;
+  });
+}
 function buildReport(w,cw,opt){REPORT_KG=true;try{return buildReportKg(w,cw,opt)}finally{REPORT_KG=false}}
 function buildReportKg(w,cw,opt){
   const L=[],P=S.profile,plan=SCHEDULES[S.schedule].plan,per=plannedPerWeek();
