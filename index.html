@@ -1182,11 +1182,11 @@ function analyse(){
   // projection
   if(series.length>=2){
     const t=trend([{w:0,y:P.startBF},...series]);
-    out.proj=t?Math.max(3,t.b+t.m*8):null;
+    out.proj=t?Math.max(3,t.b+t.m*(tgtFrom()+7)):null;
     out.slope=t?t.m:null;
   }else if(series.length===1&&series[0].w>0){
     const m=(series[0].y-P.startBF)/series[0].w;
-    out.proj=Math.max(3,P.startBF+m*8);out.slope=m;
+    out.proj=Math.max(3,P.startBF+m*(tgtFrom()+7));out.slope=m;
   }else out.proj=null;
 
   // on-track status
@@ -1251,20 +1251,21 @@ function analyse(){
 function sparkline(A){
   const W=320,H=104,pl=26,pr=8,pt=10,pb=18,P=S.profile;
   const ys=[P.startBF,A.target8,...A.series.map(p=>p.y)];
-  const HZ=Math.max(8,weekNow(),...A.series.map(p=>p.w));
+  const EW=tgtFrom()+7;
+  const HZ=Math.max(8,weekNow(),EW,...A.series.map(p=>p.w));
   if(A.proj)ys.push(A.proj);
   let lo=Math.floor(Math.min(...ys)-1),hi=Math.ceil(Math.max(...ys)+1);
   if(hi-lo<4)hi=lo+4;
   const X=w=>pl+(W-pl-pr)*(w/HZ), Y=v=>pt+(H-pt-pb)*(1-(v-lo)/(hi-lo));
   let g=`<line x1="${pl}" y1="${Y(lo)}" x2="${W-pr}" y2="${Y(lo)}" stroke="var(--line)"/>`;
   [lo,hi].forEach(v=>{g+=`<text x="2" y="${Y(v)+4}" fill="#9C92D6" font-size="9">${v}%</text>`});
-  g+=`<line x1="${X(0)}" y1="${Y(P.startBF)}" x2="${X(8)}" y2="${Y(A.target8)}" stroke="#2EE6FF" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+  g+=`<line x1="${X(tgtFrom()-1)}" y1="${Y(tgtBase())}" x2="${X(EW)}" y2="${Y(A.target8)}" stroke="#2EE6FF" stroke-width="1.5" stroke-dasharray="4 3"/>`;
   const pts=[{w:0,y:P.startBF},...A.series];
   if(pts.length>1)g+=`<polyline fill="none" stroke="#FF2E7E" stroke-width="2" stroke-linejoin="round" points="${pts.map(p=>X(p.w)+","+Y(p.y)).join(" ")}"/>`;
   if(A.proj!=null&&pts.length>1){
     const last=pts[pts.length-1];
-    g+=`<line x1="${X(last.w)}" y1="${Y(last.y)}" x2="${X(8)}" y2="${Y(A.proj)}" stroke="#FF2E7E" stroke-width="1.4" stroke-dasharray="3 3" opacity=".65"/>
-        <circle cx="${X(8)}" cy="${Y(A.proj)}" r="3" fill="none" stroke="#FF2E7E" stroke-width="1.4"/>`;
+    g+=`<line x1="${X(last.w)}" y1="${Y(last.y)}" x2="${X(EW)}" y2="${Y(A.proj)}" stroke="#FF2E7E" stroke-width="1.4" stroke-dasharray="3 3" opacity=".65"/>
+        <circle cx="${X(EW)}" cy="${Y(A.proj)}" r="3" fill="none" stroke="#FF2E7E" stroke-width="1.4"/>`;
   }
   pts.forEach(p=>{g+=`<circle cx="${X(p.w)}" cy="${Y(p.y)}" r="3" fill="#FF2E7E"/>`});
   for(let i=0;i<=HZ;i+=(HZ>12?4:2))g+=`<text x="${X(i)}" y="${H-4}" fill="#9C92D6" font-size="9" text-anchor="middle">${i||"start"}</text>`;
