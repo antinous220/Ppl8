@@ -905,7 +905,7 @@ function buildSetRows(wrap,w,k,id,rounds){
     const d=s.sets[id][i];
     const pv=prevS[i]||null;
     const row=el("div","setrow");
-    row.innerHTML=`<button class="setno copyrow" title="Copy this row into the next set">${i+1} ↓</button>`;
+    row.innerHTML=`<button class="setno copyrow" title="Copy the set above into this set">${i+1} ↑</button>`;
     const wi=el("input");wi.type="number";wi.inputMode="decimal";wi.step="0.5";wi.placeholder=pv&&pv.w>0?r1(fromKg(pv.w,u)):(LIB[id].bw?"BW":"—");
     wi.value=d.w!=null?r1(fromKg(d.w,u)):"";
     const ri=el("input");ri.type="number";ri.inputMode="numeric";ri.placeholder=pv&&pv.r>0?String(pv.r):"—";
@@ -919,13 +919,14 @@ function buildSetRows(wrap,w,k,id,rounds){
     ei.onchange=()=>{d.e=ei.value===""?null:parseInt(ei.value,10);save()};
     row.append(wi,ri,ei);
     row.querySelector(".copyrow").onclick=()=>{
-      const nr=wrap.querySelectorAll(".setrow")[i+1];
-      if(!nr){toast("No further sets to fill");return}
-      if(!(d.r>0)&&!(d.w>0)){toast("Log this row first");return}
-      const nx=s.sets[id][i+1];nx.w=d.w;nx.r=d.r;nx.e=null;
-      const ins=nr.querySelectorAll("input,select");
-      ins[0].value=d.w!=null?r1(fromKg(d.w,u)):"";ins[1].value=d.r!=null?d.r:"";ins[2].value="";
-      nr.classList.add("filled");markLogged(w,k,id);save();toast("Copied to set "+(i+2));
+      if(i===0){toast("No set above to copy");return}
+      const up=s.sets[id][i-1];
+      if(!(up.r>0)&&!(up.w>0)){toast("Log the set above first");return}
+      d.w=up.w;d.r=up.r;d.e=up.e;
+      wi.value=d.w!=null?r1(fromKg(d.w,u)):"";
+      ri.value=d.r!=null?d.r:"";
+      ei.value=d.e!=null?d.e:"";
+      row.classList.toggle("filled",d.r>0);markLogged(w,k,id);save();toast("Copied from set "+i);
     };
     if(d.r>0)row.classList.add("filled");
     wrap.appendChild(row);
