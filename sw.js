@@ -1,6 +1,6 @@
 /* Cache the shell so the app opens instantly and works with no signal.
    Bump CACHE when you change index.html, then reopen the app twice. */
-const CACHE = "ppl8-v7";
+const CACHE = "ppl8-v8";
 const FILES = [
   "./", "./index.html", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"
